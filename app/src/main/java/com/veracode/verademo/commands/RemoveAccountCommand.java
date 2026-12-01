@@ -1,10 +1,13 @@
 package com.veracode.verademo.commands;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Objects;
 
 import org.apache.log4j.LogManager;
 import org.apache.log4j.Logger;
@@ -36,24 +39,46 @@ public class RemoveAccountCommand implements BlabberCommand {
 			action.setString(2, blabberUsername);
 			action.execute();
 
-			sqlQuery = "SELECT blab_name FROM users WHERE username = '" + blabberUsername + "'";
-			Statement sqlStatement = connect.createStatement();
-			logger.info(sqlQuery);
-			ResultSet result = sqlStatement.executeQuery(sqlQuery);
-			result.next();
+			// Use PreparedStatement with parameterized query to prevent SQL injection
+			sqlQuery = "SELECT blab_name FROM users WHERE username = ?";
+			// Sanitize for log output to prevent log injection
+			String safeUsername = URLEncoder.encode(Objects.toString(blabberUsername, ""), "UTF-8");
+			logger.info("SELECT blab_name FROM users WHERE username = " + safeUsername);
 
-			/* START EXAMPLE VULNERABILITY */
-			String event = "Removed account for blabber " + result.getString(1);
-			sqlQuery = "INSERT INTO users_history (blabber, event) VALUES ('" + blabberUsername + "', '" + event + "')";
-			logger.info(sqlQuery);
-			sqlStatement.execute(sqlQuery);
+			try (PreparedStatement sqlStatement = connect.prepareStatement(sqlQuery)) {
+				sqlStatement.setString(1, blabberUsername);
+				try (ResultSet result = sqlStatement.executeQuery()) {
+					if (result.next()) {
+					/* START EXAMPLE VULNERABILITY */
+					String blabName = result.getString(1);
+					String event = "Removed account for blabber " + blabName;
 
-			sqlQuery = "DELETE FROM users WHERE username = '" + blabberUsername + "'";
-			logger.info(sqlQuery);
-			sqlStatement.execute(sqlQuery);
-			/* END EXAMPLE VULNERABILITY */
+					// Use PreparedStatement for INSERT to prevent SQL injection
+					String insertQuery = "INSERT INTO users_history (blabber, event) VALUES (?, ?)";
+					try (PreparedStatement insertStmt = connect.prepareStatement(insertQuery)) {
+						insertStmt.setString(1, blabberUsername);
+						insertStmt.setString(2, event);
+						// Sanitize for log output
+						String safeEvent = URLEncoder.encode(Objects.toString(event, ""), "UTF-8");
+						logger.info("INSERT INTO users_history (blabber, event) VALUES (" + safeUsername + ", " + safeEvent + ")");
+						insertStmt.execute();
+					}
+
+					// Use PreparedStatement for DELETE to prevent SQL injection
+					String deleteQuery = "DELETE FROM users WHERE username = ?";
+					try (PreparedStatement deleteStmt = connect.prepareStatement(deleteQuery)) {
+						deleteStmt.setString(1, blabberUsername);
+						logger.info("DELETE FROM users WHERE username = " + safeUsername);
+						deleteStmt.execute();
+					}
+						/* END EXAMPLE VULNERABILITY */
+					}
+				}
+			}
 
 		} catch (SQLException e) {
+			e.printStackTrace();
+		} catch (UnsupportedEncodingException e) {
 			e.printStackTrace();
 		}
 	}
