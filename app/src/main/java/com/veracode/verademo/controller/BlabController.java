@@ -1,6 +1,8 @@
 package com.veracode.verademo.controller;
 
+import java.io.UnsupportedEncodingException;
 import java.lang.reflect.InvocationTargetException;
+import java.net.URLEncoder;
 import java.sql.Connection;
 import java.sql.DriverManager;
 import java.sql.PreparedStatement;
@@ -9,6 +11,7 @@ import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import javax.servlet.http.HttpServletRequest;
 
@@ -28,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestMethod;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseBody;
+import org.springframework.web.util.HtmlUtils;
 
 @Controller
 @Scope("request")
@@ -57,20 +61,21 @@ public class BlabController {
 			return Utils.redirect("login?target=profile");
 		}
 
-		logger.info("User is Logged In - continuing... UA=" + httpRequest.getHeader("User-Agent") + " U=" + username);
-
-		Connection connect = null;
-		PreparedStatement blabsByMe = null;
-		PreparedStatement blabsForMe = null;
-
 		try {
+			String safeUA = URLEncoder.encode(Objects.toString(httpRequest.getHeader("User-Agent"), ""), "UTF-8");
+			String safeUsername = URLEncoder.encode(username, "UTF-8");
+			logger.info("User is Logged In - continuing... UA=" + safeUA + " U=" + safeUsername);
+		} catch (UnsupportedEncodingException e) {
+			logger.info("User is Logged In - continuing...");
+		}
+
+		try (Connection connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
+			 PreparedStatement blabsForMe = connect.prepareStatement(String.format(sqlBlabsForMe, 10, 0));
+			 PreparedStatement blabsByMe = connect.prepareStatement(sqlBlabsByMe)) {
 			logger.info("Getting Database connection");
-			Class.forName("com.mysql.jdbc.Driver");
-			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 
 			// Find the Blabs that this user listens to
 			logger.info("Preparing the BlabsForMe Prepared Statement");
-			blabsForMe = connect.prepareStatement(String.format(sqlBlabsForMe, 10, 0));
 			blabsForMe.setString(1, username);
 			logger.info("Executing the BlabsForMe Prepared Statement");
 			ResultSet blabsForMeResults = blabsForMe.executeQuery();
@@ -96,7 +101,6 @@ public class BlabController {
 
 			// Find the Blabs by this user
 			logger.info("Preparing the BlabsByMe Prepared Statement");
-			blabsByMe = connect.prepareStatement(sqlBlabsByMe);
 			blabsByMe.setString(1, username);
 			logger.info("Executing the BlabsByMe Prepared Statement");
 			ResultSet blabsByMeResults = blabsByMe.executeQuery();
@@ -113,30 +117,8 @@ public class BlabController {
 				myBlabs.add(post);
 			}
 			model.addAttribute("blabsByMe", myBlabs);
-		} catch (SQLException | ClassNotFoundException ex) {
+		} catch (SQLException ex) {
 			logger.error(ex);
-		} finally {
-			try {
-				if (blabsByMe != null) {
-					blabsByMe.close();
-				}
-			} catch (SQLException exceptSql) {
-				logger.error(exceptSql);
-			}
-			try {
-				if (blabsForMe != null) {
-					blabsForMe.close();
-				}
-			} catch (SQLException exceptSql) {
-				logger.error(exceptSql);
-			}
-			try {
-				if (connect != null) {
-					connect.close();
-				}
-			} catch (SQLException exceptSql) {
-				logger.error(exceptSql);
-			}
 		}
 
 		return "feed";
@@ -167,13 +149,9 @@ public class BlabController {
 		String username = (String) httpRequest.getSession().getAttribute("username");
 
 		// Get the Database Connection
-		Connection connect;
-		PreparedStatement feedSql;
 		StringBuilder ret = new StringBuilder();
-		try {
-			Class.forName("com.mysql.jdbc.Driver");
-			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
-			feedSql = connect.prepareStatement(String.format(sqlBlabsForMe, len, cnt));
+		try (Connection connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
+			 PreparedStatement feedSql = connect.prepareStatement(String.format(sqlBlabsForMe, len, cnt))) {
 			feedSql.setString(1, username);
 
 			ResultSet results = feedSql.executeQuery();
@@ -181,15 +159,16 @@ public class BlabController {
 				Blab blab = new Blab();
 				blab.setPostDate(results.getDate(4));
 
-				ret.append(String.format(template, results.getString(1), // username
-						results.getString(3), // blab content
-						results.getString(2), // blab name
-						blab.getPostDateString(), // timestamp
+				ret.append(String.format(template,
+						HtmlUtils.htmlEscape(results.getString(1)), // username
+						HtmlUtils.htmlEscape(results.getString(3)), // blab content
+						HtmlUtils.htmlEscape(results.getString(2)), // blab name
+						HtmlUtils.htmlEscape(blab.getPostDateString()), // timestamp
 						results.getInt(6), // blabID
 						results.getInt(5) // comment count
 				));
 			}
-		} catch (SQLException | ClassNotFoundException ex) {
+		} catch (SQLException ex) {
 			logger.error(ex);
 		}
 
@@ -210,10 +189,16 @@ public class BlabController {
 			logger.info("User is not Logged In - redirecting...");
 			return Utils.redirect("login?target=profile");
 		}
-		logger.info("User is Logged In - continuing... UA=" + httpRequest.getHeader("User-Agent") + " U=" + username);
+		try {
+			String safeUA = URLEncoder.encode(Objects.toString(httpRequest.getHeader("User-Agent"), ""), "UTF-8");
+			String safeUsername = URLEncoder.encode(username, "UTF-8");
+			logger.info("User is Logged In - continuing... UA=" + safeUA + " U=" + safeUsername);
+		} catch (UnsupportedEncodingException e) {
+			logger.info("User is Logged In - continuing...");
+		}
 
-		Connection connect = null;
 		PreparedStatement addBlab = null;
+		Connection connect = null;
 		String addBlabSql = "INSERT INTO blabs (blabber, content, timestamp) values (?, ?, ?);";
 
 		try {
@@ -238,7 +223,7 @@ public class BlabController {
 				model.addAttribute("error", "Failed to add comment");
 			}
 			nextView = Utils.redirect("feed");
-		} catch (SQLException | ClassNotFoundException ex) {
+		} catch (SQLException ex) {
 			logger.error(ex);
 		} finally {
 			try {
@@ -275,7 +260,13 @@ public class BlabController {
 			return Utils.redirect("login?target=profile");
 		}
 
-		logger.info("User is Logged In - continuing... UA=" + httpRequest.getHeader("User-Agent") + " U=" + username);
+		try {
+			String safeUA = URLEncoder.encode(Objects.toString(httpRequest.getHeader("User-Agent"), ""), "UTF-8");
+			String safeUsername = URLEncoder.encode(username, "UTF-8");
+			logger.info("User is Logged In - continuing... UA=" + safeUA + " U=" + safeUsername);
+		} catch (UnsupportedEncodingException e) {
+			logger.info("User is Logged In - continuing...");
+		}
 
 		Connection connect = null;
 		PreparedStatement blabDetails = null;
@@ -370,7 +361,13 @@ public class BlabController {
 			return Utils.redirect("login?target=feed");
 		}
 
-		logger.info("User is Logged In - continuing... UA=" + httpRequest.getHeader("User-Agent") + " U=" + username);
+		try {
+			String safeUA = URLEncoder.encode(Objects.toString(httpRequest.getHeader("User-Agent"), ""), "UTF-8");
+			String safeUsername = URLEncoder.encode(username, "UTF-8");
+			logger.info("User is Logged In - continuing... UA=" + safeUA + " U=" + safeUsername);
+		} catch (UnsupportedEncodingException e) {
+			logger.info("User is Logged In - continuing...");
+		}
 		Connection connect = null;
 		PreparedStatement addComment = null;
 		String addCommentSql = "INSERT INTO comments (blabid, blabber, content, timestamp) values (?, ?, ?, ?);";
@@ -441,22 +438,47 @@ public class BlabController {
 			return Utils.redirect("login?target=blabbers");
 		}
 
-		logger.info("User is Logged In - continuing... UA=" + httpRequest.getHeader("User-Agent") + " U=" + username);
+		try {
+			String safeUA = URLEncoder.encode(Objects.toString(httpRequest.getHeader("User-Agent"), ""), "UTF-8");
+			String safeUsername = URLEncoder.encode(username, "UTF-8");
+			logger.info("User is Logged In - continuing... UA=" + safeUA + " U=" + safeUsername);
+		} catch (UnsupportedEncodingException e) {
+			logger.info("User is Logged In - continuing...");
+		}
 
 		Connection connect = null;
 		PreparedStatement blabberQuery = null;
 
 		/* START EXAMPLE VULNERABILITY */
+		// Allowlist for ORDER BY clause to prevent SQL injection
+		String orderBy;
+		if (sort == null) {
+			orderBy = "blab_name ASC";
+		} else {
+			switch (sort) {
+				case "blab_name ASC":
+					orderBy = "blab_name ASC";
+					break;
+				case "date_created DESC":
+					orderBy = "users.created_at DESC";
+					break;
+				case "listeners DESC":
+					orderBy = "listeners DESC";
+					break;
+				default:
+					orderBy = "blab_name ASC";
+					break;
+			}
+		}
 		String blabbersSql = "SELECT users.username," + " users.blab_name," + " users.created_at,"
 				+ " SUM(if(listeners.listener=?, 1, 0)) as listeners,"
 				+ " SUM(if(listeners.status='Active',1,0)) as listening"
 				+ " FROM users LEFT JOIN listeners ON users.username = listeners.blabber"
-				+ " WHERE users.username NOT IN (\"admin\",?)" + " GROUP BY users.username" + " ORDER BY " + sort + ";";
+				+ " WHERE users.username NOT IN (\"admin\",?)" + " GROUP BY users.username" + " ORDER BY " + orderBy + ";";
 
 		try {
 			logger.info("Getting Database connection");
 			// Get the Database Connection
-			Class.forName("com.mysql.jdbc.Driver");
 			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
 
 			// Find the Blabbers
@@ -520,15 +542,27 @@ public class BlabController {
 			return Utils.redirect("login?target=blabbers");
 		}
 
-		logger.info("User is Logged In - continuing... UA=" + httpRequest.getHeader("User-Agent") + " U=" + username);
+		try {
+			String safeUA = URLEncoder.encode(Objects.toString(httpRequest.getHeader("User-Agent"), ""), "UTF-8");
+			String safeUsername = URLEncoder.encode(username, "UTF-8");
+			logger.info("User is Logged In - continuing... UA=" + safeUA + " U=" + safeUsername);
+		} catch (UnsupportedEncodingException e) {
+			logger.info("User is Logged In - continuing...");
+		}
 
 		if (command == null || command.isEmpty()) {
 			logger.info("Empty command provided...");
 			return nextView = Utils.redirect("login?target=blabbers");
 		}
 
-		logger.info("blabberUsername = " + blabberUsername);
-		logger.info("command = " + command);
+		try {
+			String safeBlabberUsername = URLEncoder.encode(blabberUsername, "UTF-8");
+			String safeCommand = URLEncoder.encode(command, "UTF-8");
+			logger.info("blabberUsername = " + safeBlabberUsername);
+			logger.info("command = " + safeCommand);
+		} catch (UnsupportedEncodingException e) {
+			logger.info("Processing blabber command");
+		}
 
 		Connection connect = null;
 		PreparedStatement action = null;
