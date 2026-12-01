@@ -1,10 +1,13 @@
 package com.veracode.verademo.commands;
 
+import java.io.UnsupportedEncodingException;
+import java.net.URLEncoder;
 import java.sql.Connection;
 import java.sql.PreparedStatement;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
+import java.util.Objects;
 
 import org.apache.log4j.LogManager;
 import org.apache.log4j.Logger;
@@ -26,26 +29,38 @@ public class IgnoreCommand implements BlabberCommand {
 	public void execute(String blabberUsername) {
 		String sqlQuery = "DELETE FROM listeners WHERE blabber=? AND listener=?;";
 		logger.info(sqlQuery);
-		PreparedStatement action;
-		try {
-			action = connect.prepareStatement(sqlQuery);
-
+		try (PreparedStatement action = connect.prepareStatement(sqlQuery)) {
 			action.setString(1, blabberUsername);
 			action.setString(2, username);
 			action.execute();
 
-			sqlQuery = "SELECT blab_name FROM users WHERE username = '" + blabberUsername + "'";
-			Statement sqlStatement = connect.createStatement();
-			logger.info(sqlQuery);
-			ResultSet result = sqlStatement.executeQuery(sqlQuery);
-			result.next();
-
-			/* START EXAMPLE VULNERABILITY */
-			String event = username + " is now ignoring " + blabberUsername + " (" + result.getString(1) + ")";
-			sqlQuery = "INSERT INTO users_history (blabber, event) VALUES (\"" + username + "\", \"" + event + "\")";
-			logger.info(sqlQuery);
-			sqlStatement.execute(sqlQuery);
-			/* END EXAMPLE VULNERABILITY */
+			sqlQuery = "SELECT blab_name FROM users WHERE username = ?";
+			try {
+				logger.info(URLEncoder.encode(Objects.toString(sqlQuery, ""), "UTF-8"));
+			} catch (UnsupportedEncodingException e) {
+				logger.info(sqlQuery);
+			}
+			try (PreparedStatement selectStatement = connect.prepareStatement(sqlQuery)) {
+				selectStatement.setString(1, blabberUsername);
+				try (ResultSet result = selectStatement.executeQuery()) {
+					if (result.next()) {
+						/* START EXAMPLE VULNERABILITY */
+						String event = username + " is now ignoring " + blabberUsername + " (" + result.getString(1) + ")";
+						sqlQuery = "INSERT INTO users_history (blabber, event) VALUES (?, ?)";
+						try {
+							logger.info(URLEncoder.encode(Objects.toString(sqlQuery, ""), "UTF-8"));
+						} catch (UnsupportedEncodingException e) {
+							logger.info(sqlQuery);
+						}
+						try (PreparedStatement insertStatement = connect.prepareStatement(sqlQuery)) {
+							insertStatement.setString(1, username);
+							insertStatement.setString(2, event);
+							insertStatement.execute();
+						}
+						/* END EXAMPLE VULNERABILITY */
+					}
+				}
+			}
 		} catch (SQLException e) {
 			// TODO Auto-generated catch block
 			e.printStackTrace();
