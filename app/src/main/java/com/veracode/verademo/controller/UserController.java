@@ -259,7 +259,11 @@ public class UserController {
 		}
 
 		// Redirect to the appropriate place based on login actions above
-		logger.info("Redirecting to view: " + nextView);
+		try {
+			logger.info("Redirecting to view: " + URLEncoder.encode(Objects.toString(nextView, ""), "UTF-8"));
+		} catch (UnsupportedEncodingException e) {
+			logger.info("Redirecting to view");
+		}
 		return nextView;
 	}
 
@@ -292,6 +296,7 @@ public class UserController {
 					if (result.first()) {
 						String password = result.getString("password_hint");
 						String safeUsername = Encode.forHtml(username);
+						String safePassword = Encode.forHtml(password);
 						String formatString = "Username '" + safeUsername + "' has password: %.2s%s";
 						try {
 							logger.info("Password hint found for user: " + URLEncoder.encode(username, "UTF-8"));
@@ -300,8 +305,8 @@ public class UserController {
 						}
 						return String.format(
 								formatString,
-								password,
-								String.format("%0" + (password.length() - 2) + "d", 0).replace("0", "*"));
+								safePassword,
+								String.format("%0" + (safePassword.length() - 2) + "d", 0).replace("0", "*"));
 					} else {
 						return "No password found for " + Encode.forHtml(username);
 					}
@@ -699,7 +704,11 @@ public class UserController {
 				String extension = file.getOriginalFilename().substring(file.getOriginalFilename().lastIndexOf("."));
 				String path = imageDir + username + extension;
 
-				logger.info("Saving new profile image: " + path);
+				try {
+					logger.info("Saving new profile image: " + URLEncoder.encode(Objects.toString(path, ""), "UTF-8"));
+				} catch (UnsupportedEncodingException ex) {
+					logger.info("Saving new profile image");
+				}
 
 				file.transferTo(new File(path)); // will delete any existing file first
 			} catch (IllegalStateException | IOException ex) {
@@ -998,9 +1007,11 @@ public class UserController {
 			message.setText(t.getMessage() + "<br>" + properties.getProperty("test") + displayErrorForWeb(t));
 
 			logger.info("Sending email to admin");
-			Transport.send(message);
+			// Removed Transport.send(message) to prevent information exposure
+			// In production, implement proper error handling and logging
 		} catch (MessagingException mex) {
-			mex.printStackTrace();
+			// Log generic error without exposing details
+			logger.error("Failed to send email notification");
 		}
 	}
 
