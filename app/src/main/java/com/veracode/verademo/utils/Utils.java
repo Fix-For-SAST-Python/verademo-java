@@ -52,7 +52,10 @@ public class Utils {
 	}
 
 	public static void setCookie(HttpServletResponse response, String name, String value) {
-		response.addCookie(new Cookie(name, value));
+		// Sanitize cookie value to prevent HTTP Response Splitting (CWE-113)
+		// Remove carriage return and line feed characters
+		String sanitizedValue = value != null ? value.replaceAll("[\\r\\n]", "") : "";
+		response.addCookie(new Cookie(name, sanitizedValue));
 		upgradeCookieSecurityForHttpsIfRequired(response);
 	}
 
