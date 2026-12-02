@@ -152,28 +152,27 @@ public class BlabController {
 		String username = (String) httpRequest.getSession().getAttribute("username");
 
 		// Get the Database Connection
-		Connection connect;
-		PreparedStatement feedSql;
 		StringBuilder ret = new StringBuilder();
 		try {
 			Class.forName("com.mysql.jdbc.Driver");
-			connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
-			feedSql = connect.prepareStatement(String.format(sqlBlabsForMe, len, cnt));
-			feedSql.setString(1, username);
+			try (Connection connect = DriverManager.getConnection(Constants.create().getJdbcConnectionString());
+			     PreparedStatement feedSql = connect.prepareStatement(String.format(sqlBlabsForMe, len, cnt))) {
+				feedSql.setString(1, username);
 
-			ResultSet results = feedSql.executeQuery();
-			while (results.next()) {
-				Blab blab = new Blab();
-				blab.setPostDate(results.getDate(4));
+				ResultSet results = feedSql.executeQuery();
+				while (results.next()) {
+					Blab blab = new Blab();
+					blab.setPostDate(results.getDate(4));
 
-				ret.append(String.format(template,
-						Encode.forHtml(results.getString(1)), // username
-						Encode.forHtml(results.getString(3)), // blab content
-						Encode.forHtml(results.getString(2)), // blab name
-						Encode.forHtml(blab.getPostDateString()), // timestamp
-						results.getInt(6), // blabID
-						results.getInt(5) // comment count
-				));
+					ret.append(String.format(template,
+							Encode.forHtml(results.getString(1)), // username
+							Encode.forHtml(results.getString(3)), // blab content
+							Encode.forHtml(results.getString(2)), // blab name
+							Encode.forHtml(blab.getPostDateString()), // timestamp
+							results.getInt(6), // blabID
+							results.getInt(5) // comment count
+					));
+				}
 			}
 		} catch (SQLException | ClassNotFoundException ex) {
 			logger.error(ex);
