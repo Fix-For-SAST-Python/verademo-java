@@ -281,19 +281,18 @@ public class UserController {
 				}
 				try (ResultSet result = statement.executeQuery()) {
 					if (result.first()) {
+						// Encode password hint from database to prevent XSS
 						String password = result.getString("password_hint");
 						String safeUsername = Encode.forHtml(username);
 						String safePassword = Encode.forHtml(password);
-						String formatString = "Username '" + safeUsername + "' has password: %.2s%s";
+						String maskedPassword = String.format("%0" + (safePassword.length() - 2) + "d", 0).replace("0", "*");
 						try {
 							logger.info("Password hint found for user: " + URLEncoder.encode(username, "UTF-8"));
 						} catch (UnsupportedEncodingException e) {
 							logger.info("Password hint found");
 						}
-						return String.format(
-								formatString,
-								safePassword,
-								String.format("%0" + (safePassword.length() - 2) + "d", 0).replace("0", "*"));
+						// Return HTML-encoded output to prevent XSS
+						return "Username '" + safeUsername + "' has password: " + safePassword.substring(0, 2) + maskedPassword;
 					} else {
 						return "No password found for " + Encode.forHtml(username);
 					}
@@ -996,12 +995,14 @@ public class UserController {
 			message.setFrom(new InternetAddress(from));
 			message.addRecipient(Message.RecipientType.TO, new InternetAddress(to));
 
-			/* START EXAMPLE VULNERABILITY */
+			// Sanitize subject to prevent header injection
 			String safeMessage = t.getMessage() != null ? t.getMessage().replaceAll("[\\r\\n]", "") : "";
 			message.setSubject("Error detected: " + safeMessage);
-			/* END EXAMPLE VULNERABILITY */
 
-			message.setText(t.getMessage() + "<br>" + properties.getProperty("test") + displayErrorForWeb(t));
+			// Sanitize message body to prevent information exposure
+			// Do not include detailed stack traces or sensitive exception details
+			String errorType = t.getClass().getSimpleName();
+			message.setText("An error of type " + errorType + " occurred in the application. Please check the server logs for details.");
 
 			try {
 				logger.info("Sending email to admin for error: " + URLEncoder.encode(Objects.toString(t.getMessage(), ""), "UTF-8"));

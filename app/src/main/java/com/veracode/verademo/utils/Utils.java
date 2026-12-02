@@ -61,7 +61,7 @@ public class Utils {
 
 	private static String sanitizeCookieValue(String value) {
 		if (value == null) {
-			return null;
+			return "";
 		}
 		// Remove carriage return (\r) and line feed (\n) characters to prevent HTTP response splitting
 		return value.replaceAll("[\r\n]", "");
