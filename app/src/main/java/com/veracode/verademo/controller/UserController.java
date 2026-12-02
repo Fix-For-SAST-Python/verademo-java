@@ -281,18 +281,25 @@ public class UserController {
 				}
 				try (ResultSet result = statement.executeQuery()) {
 					if (result.first()) {
-						// Encode password hint from database to prevent XSS
+						// Get password hint from database
 						String password = result.getString("password_hint");
-						String safeUsername = Encode.forHtml(username);
-						String safePassword = Encode.forHtml(password);
-						String maskedPassword = String.format("%0" + (safePassword.length() - 2) + "d", 0).replace("0", "*");
+						// Create masked password before encoding
+						String maskedPassword = "";
+						if (password != null && password.length() > 2) {
+							maskedPassword = password.substring(0, 2) + String.format("%0" + (password.length() - 2) + "d", 0).replace("0", "*");
+						} else if (password != null) {
+							maskedPassword = password;
+						}
+						// Encode the complete message to prevent XSS
+						String message = "Username '" + username + "' has password: " + maskedPassword;
+						String safeMessage = Encode.forHtml(message);
 						try {
 							logger.info("Password hint found for user: " + URLEncoder.encode(username, "UTF-8"));
 						} catch (UnsupportedEncodingException e) {
 							logger.info("Password hint found");
 						}
 						// Return HTML-encoded output to prevent XSS
-						return "Username '" + safeUsername + "' has password: " + safePassword.substring(0, 2) + maskedPassword;
+						return safeMessage;
 					} else {
 						return "No password found for " + Encode.forHtml(username);
 					}
