@@ -283,6 +283,7 @@ public class UserController {
 					if (result.first()) {
 						String password = result.getString("password_hint");
 						String safeUsername = Encode.forHtml(username);
+						String safePassword = Encode.forHtml(password);
 						String formatString = "Username '" + safeUsername + "' has password: %.2s%s";
 						try {
 							logger.info("Password hint found for user: " + URLEncoder.encode(username, "UTF-8"));
@@ -291,8 +292,8 @@ public class UserController {
 						}
 						return String.format(
 								formatString,
-								password,
-								String.format("%0" + (password.length() - 2) + "d", 0).replace("0", "*"));
+								safePassword,
+								String.format("%0" + (safePassword.length() - 2) + "d", 0).replace("0", "*"));
 					} else {
 						return "No password found for " + Encode.forHtml(username);
 					}
