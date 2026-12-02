@@ -629,11 +629,15 @@ public class UserController {
 			return "{\"message\": \"<script>alert('Error - please login');</script>\"}";
 		}
 
+		String safeUA = "";
+		String safeUsername = "";
 		try {
-			logger.info("User is Logged In - continuing... UA=" + URLEncoder.encode(Objects.toString(request.getHeader("User-Agent"), ""), "UTF-8") + " U=" + URLEncoder.encode(sessionUsername, "UTF-8"));
+			safeUA = URLEncoder.encode(Objects.toString(request.getHeader("User-Agent"), ""), "UTF-8");
+			safeUsername = URLEncoder.encode(sessionUsername, "UTF-8");
 		} catch (UnsupportedEncodingException e) {
-			logger.info("User is Logged In - continuing");
+			// UTF-8 is always supported
 		}
+		logger.info("User is Logged In - continuing... UA=" + safeUA + " U=" + safeUsername);
 
 		String oldUsername = sessionUsername;
 
@@ -749,11 +753,15 @@ public class UserController {
 			return Utils.redirect("login?target=profile");
 		}
 
+		String safeUA2 = "";
+		String safeUsername2 = "";
 		try {
-			logger.info("User is Logged In - continuing... UA=" + URLEncoder.encode(Objects.toString(request.getHeader("User-Agent"), ""), "UTF-8") + " U=" + URLEncoder.encode(sessionUsername, "UTF-8"));
+			safeUA2 = URLEncoder.encode(Objects.toString(request.getHeader("User-Agent"), ""), "UTF-8");
+			safeUsername2 = URLEncoder.encode(sessionUsername, "UTF-8");
 		} catch (UnsupportedEncodingException e) {
-			logger.info("User is Logged In - continuing");
+			// UTF-8 is always supported
 		}
+		logger.info("User is Logged In - continuing... UA=" + safeUA2 + " U=" + safeUsername2);
 
 		String path = context.getRealPath("/resources/images") + File.separator + imageName;
 
